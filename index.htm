@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Martingale Strategy Calculator for BTC/USD</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 20px;
+            background-color: #f4f7fa;
+            color: #333;
+        }
+        h1 {
+            text-align: center;
+            color: #2c3e50;
+        }
+        p.intro {
+            text-align: center;
+            color: #7f8c8d;
+            max-width: 800px;
+            margin: 0 auto 20px;
+        }
+        form {
+            max-width: 800px;
+            margin: 0 auto;
+            background: #fff;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+        }
+        label {
+            display: block;
+            text-align: left;
+            margin: 15px 0 5px;
+            font-weight: bold;
+            color: #34495e;
+        }
+        input[type="number"], input[type="date"], select {
+            width: 100%;
+            max-width: 300px;
+            padding: 10px;
+            border: 1px solid #bdc3c7;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+        select {
+            max-width: 350px; /* Enlarged for longer text */
+        }
+        button {
+            padding: 10px 20px;
+            margin-top: 20px;
+            display: block;
+            background-color: #3498db;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: background-color 0.3s;
+        }
+        button:hover {
+            background-color: #2980b9;
+        }
+        #output {
+            max-width: 800px;
+            margin: 20px auto;
+            background: #fff;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+        }
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            margin-top: 20px;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 12px;
+            text-align: left;
+        }
+        th {
+            background-color: #ecf0f1;
+            color: #2c3e50;
+        }
+        #date_section {
+            display: none;
+        }
+        .inline-label {
+            display: inline;
+            margin-left: 10px;
+            font-weight: normal;
+        }
+        .input-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .input-group input[type="number"], .input-group select {
+            width: 195px;
+        }
+        .section-header {
+            border-bottom: 1px solid #eee;
+            padding-bottom: 10px;
+            margin-bottom: 20px;
+        }
+        #main-calculate {
+            margin: 20px auto 0;
+            display: block;
+        }
+    </style>
+</head>
+<body>
+    <h1>Martingale Strategy Calculator for BTC/USD Perpetual Futures</h1>
+    <p class="intro">Enter the values to calculate how many long positions you can open with the Martingale strategy without liquidation during the specified bear market.</p>
+    
+    <form>
+        <div class="section-header">
+            <label for="desired_gain">Desired gain in dollars:</label>
+            <input type="number" id="desired_gain" value="100">
+            
+            <label for="rise_percentage">Price rise percentage (%):</label>
+            <input type="number" id="rise_percentage" value="10">
+            
+            <button type="button" onclick="calculatePosition()">Calculate long position</button>
+        </div>
+        
+        <label for="v1">Initial long position value in dollars:</label>
+        <input type="number" id="v1" value="1000">
+        
+        <label for="p0">Initial Bitcoin price in dollars:</label>
+        <input type="number" id="p0" value="100000">
+        
+        <label for="funding">Maximum annual funding rate (in %):</label>
+        <div class="input-group">
+            <input type="number" id="funding" value="29">
+            <input type="checkbox" id="max_notional">
+            <label for="max_notional" class="inline-label">Calculate funding on maximum notional value</label>
+        </div>
+        
+        <label for="fees">Trading fees per position (%):</label>
+        <input type="number" id="fees" value="0.04" step="0.01">
+        
+        <label for="decline">Maximum price decline (in %):</label>
+        <input type="number" id="decline" value="78">
+        
+        <label for="min_price">Minimum price:</label>
+        <input type="number" id="min_price" value="0">
+        
+        <label for="collateral">Deposited collateral (value in USD):</label>
+        <div class="input-group">
+            <input type="number" id="collateral" value="1000000">
+            <select id="collateral_type">
+                <option value="USD">USDT-margined (Dollars)</option>
+                <option value="BTC">Coin-margined (Bitcoin)</option>
+            </select>
+        </div>
+        
+        <label for="days">Bear market days:</label>
+        <input type="number" id="days" value="410">
+        
+        <label for="leverage">Maximum acceptable leverage:</label>
+        <input type="number" id="leverage" value="1" min="1" step="any">
+        
+        <label for="power_law">Use Power Law for minimum price:</label>
+        <input type="checkbox" id="power_law" onclick="toggleDateSection()">
+        
+        <div id="date_section">
+            <label for="start_date">First position opening date:</label>
+            <input type="date" id="start_date">
+        </div>
+    </form>
+    
+    <button id="main-calculate" onclick="calculate()">Calculate</button>
+    
+    <div id="output"></div>
+    
+    <script>
+        function toggleDateSection() {
+            const checkbox = document.getElementById('power_law');
+            const dateSection = document.getElementById('date_section');
+            const minPriceInput = document.getElementById('min_price');
+            dateSection.style.display = checkbox.checked ? 'block' : 'none';
+            minPriceInput.disabled = checkbox.checked;
+            if (checkbox.checked) {
+                document.getElementById('start_date').value = '2025-10-14';
+            }
+        }
+        
+        function calculatePosition() {
+            const desiredGain = parseFloat(document.getElementById('desired_gain').value);
+            const risePerc = parseFloat(document.getElementById('rise_percentage').value) / 100;
+            if (isNaN(desiredGain) || isNaN(risePerc) || risePerc <= 0) {
+                alert('Enter valid values for gain and percentage.');
+                return;
+            }
+            const positionValue = desiredGain / risePerc;
+            document.getElementById('v1').value = positionValue.toFixed(2);
+        }
+        
+        function calculate() {
+            const V1 = parseFloat(document.getElementById('v1').value);
+            const P0 = parseFloat(document.getElementById('p0').value);
+            const fundingAnnual = parseFloat(document.getElementById('funding').value) / 100;
+            const fees = parseFloat(document.getElementById('fees').value) / 100;
+            let maxDecline = parseFloat(document.getElementById('decline').value) / 100;
+            let collateral = parseFloat(document.getElementById('collateral').value);
+            const days = parseInt(document.getElementById('days').value);
+            const leverage = parseFloat(document.getElementById('leverage').value) || 1;
+            const usePowerLaw = document.getElementById('power_law').checked;
+            const useMaxNotional = document.getElementById('max_notional').checked;
+            const collateralType = document.getElementById('collateral_type').value;
+            const desiredGain = parseFloat(document.getElementById('desired_gain').value);
+            const risePerc = parseFloat(document.getElementById('rise_percentage').value) / 100;
+            let min_price = parseFloat(document.getElementById('min_price').value);
+            
+            if (usePowerLaw) {
+                const startDateStr = document.getElementById('start_date').value;
+                if (!startDateStr) {
+                    document.getElementById('output').innerHTML = '<p style="color:red;">Enter a valid date.</p>';
+                    return;
+                }
+                const startDate = new Date(startDateStr);
+                const endDate = new Date(startDate);
+                endDate.setDate(endDate.getDate() + days);
+                const genesis = new Date('2009-01-03');
+                if (startDate < genesis) {
+                    document.getElementById('output').innerHTML = '<p style="color:red;">The date must be after 2009-01-03.</p>';
+                    return;
+                }
+                const daysSinceGenesis = Math.floor((endDate - genesis) / (1000 * 60 * 60 * 24));
+                const fairPrice = 1.0117e-17 * Math.pow(daysSinceGenesis, 5.82);
+                const minP = fairPrice * 0.42;
+                maxDecline = Math.max(0, (P0 - minP) / P0);
+            }
+            
+            if (isNaN(V1) || isNaN(P0) || isNaN(fundingAnnual) || isNaN(maxDecline) || isNaN(collateral) || isNaN(days) || isNaN(leverage) || isNaN(fees)) {
+                document.getElementById('output').innerHTML = '<p style="color:red;">Enter all valid values.</p>';
+                return;
+            }
+            
+            if (collateralType === 'BTC') {
+                collateral /= P0;
+            }
+            
+            const dailyFunding = fundingAnnual / 365;
+            let minP = P0 * (1 - maxDecline);
+            if (!usePowerLaw && min_price > 0) {
+                minP = Math.max(minP, min_price);
+            }
+            
+            const tiers = [
+                {max: 250000, mmr: 0.004},
+                {max: 5000000, mmr: 0.005},
+                {max: 20000000, mmr: 0.01},
+                {max: 100000000, mmr: 0.025},
+                {max: 200000000, mmr: 0.05},
+                {max: 300000000, mmr: 0.1},
+                {max: 500000000, mmr: 0.125},
+                {max: 1000000000, mmr: 0.25},
+                {max: Infinity, mmr: 0.25}
+            ];
+            
+            function getMaintenance(markValue) {
+                let mm = 0;
+                let prev = 0;
+                for (let tier of tiers) {
+                    const bracket = Math.min(markValue, tier.max) - prev;
+                    if (bracket > 0) mm += bracket * tier.mmr;
+                    if (markValue <= tier.max) break;
+                    prev = tier.max;
+                }
+                return mm;
+            }
+            
+            function canSurvive(n) {
+                if (n < 1) return false;
+                let D = 0;
+                let openDays = [];
+                if (n === 1) {
+                    openDays = [0];
+                } else {
+                    D = (P0 - minP) / (n - 1);
+                    for (let i = 0; i < n; i++) {
+                        const priceLevel = P0 - i * D;
+                        const dropFraction = (P0 - priceLevel) / (P0 - minP);
+                        const openDay = Math.floor(days * dropFraction);
+                        openDays.push(openDay);
+                    }
+                }
+                
+                let totalQ = 0;
+                let sumV = 0;
+                let cumFunding = 0;
+                let cumFees = 0;
+                let opened = 0;
+                let entries = [];
+                let Vs = [];
+                
+                for (let t = 0; t <= days; t++) {
+                    const frac = t / days;
+                    const Pt = P0 * (1 - maxDecline * frac);
+                    
+                    while (opened < n && t >= openDays[opened]) {
+                        const Vi = V1 * Math.pow(2, opened);
+                        const entry = (opened === 0) ? P0 : P0 - opened * D;
+                        const qi = Vi / entry;
+                        let fee_amount = Vi * fees;
+                        if (collateralType === 'BTC') {
+                            fee_amount /= entry; // Convert to BTC units
+                        }
+                        
+                        // Calcola current values before adding
+                        let current_pnl = 0;
+                        if (collateralType === 'USD') {
+                            current_pnl = Pt * totalQ - sumV;
+                        } else {
+                            for (let j = 0; j < opened; j++) {
+                                current_pnl += Vs[j] * (1 / entries[j] - 1 / Pt);
+                            }
+                        }
+                        const current_balance = collateral + current_pnl - cumFunding - cumFees;
+                        
+                        const current_markValue = collateralType === 'USD' ? Pt * totalQ : sumV;
+                        const current_maintenance = collateralType === 'USD' ? getMaintenance(current_markValue) : getMaintenance(current_markValue) / Pt;
+                        
+                        const additional_im = collateralType === 'USD' ? Vi / leverage : (Vi / Pt) / leverage;
+                        
+                        if (current_balance - current_maintenance < additional_im + fee_amount) {
+                            return false;
+                        }
+                        
+                        totalQ += qi;
+                        sumV += Vi;
+                        entries.push(entry);
+                        Vs.push(Vi);
+                        cumFees += fee_amount;
+                        opened++;
+                    }
+                    
+                    const posValue = Pt * totalQ;
+                    let pnl = 0;
+                    if (collateralType === 'USD') {
+                        pnl = posValue - sumV;
+                    } else {
+                        for (let j = 0; j < opened; j++) {
+                            pnl += Vs[j] * (1 / entries[j] - 1 / Pt);
+                        }
+                    }
+                    
+                    let fundingBase = collateralType === 'USD' ? posValue : sumV / Pt;
+                    if (useMaxNotional) {
+                        fundingBase = collateralType === 'USD' ? Math.max(...Vs.reduce((acc, v, i) => { acc.push(acc[acc.length-1] + v); return acc; }, [0])) : sumV / Pt; // Approssima max notionale
+                    }
+                    cumFunding += dailyFunding * fundingBase;
+                    
+                    const balance = collateral + pnl - cumFunding - cumFees;
+                    
+                    const markValue = collateralType === 'USD' ? posValue : sumV;
+                    const maintenance = collateralType === 'USD' ? getMaintenance(markValue) : getMaintenance(markValue) / Pt;
+                    
+                    if (balance <= maintenance) {
+                        return false;
+                    }
+                }
+                return true;
+            }
+            
+            let low = 1;
+            let high = 40; // Limite massimo ragionevole, dato il raddoppio esponenziale
+            let maxN = 1;
+            while (low <= high) {
+                const mid = Math.floor((low + high) / 2);
+                if (canSurvive(mid)) {
+                    maxN = mid;
+                    low = mid + 1;
+                } else {
+                    high = mid - 1;
+                }
+            }
+            
+            // Rerun simulation to get final free collateral
+            let D_final = (maxN > 1) ? (P0 - minP) / (maxN - 1) : 0;
+            let openDays = [];
+            if (maxN === 1) {
+                openDays = [0];
+            } else {
+                for (let i = 0; i < maxN; i++) {
+                    const priceLevel = P0 - i * D_final;
+                    const dropFraction = (P0 - priceLevel) / (P0 - minP);
+                    const openDay = Math.floor(days * dropFraction);
+                    openDays.push(openDay);
+                }
+            }
+            let totalQ = 0;
+            let sumV = 0;
+            let cumFunding = 0;
+            let cumFees = 0;
+            let opened = 0;
+            let entries = [];
+            let Vs = [];
+            for (let t = 0; t <= days; t++) {
+                const frac = t / days;
+                const Pt = P0 * (1 - maxDecline * frac);
+                
+                while (opened < maxN && t >= openDays[opened]) {
+                    const Vi = V1 * Math.pow(2, opened);
+                    const entry = (opened === 0) ? P0 : P0 - opened * D_final;
+                    const qi = Vi / entry;
+                    let fee_amount = Vi * fees;
+                    if (collateralType === 'BTC') {
+                        fee_amount /= entry; // Convert to BTC units
+                    }
+                    totalQ += qi;
+                    sumV += Vi;
+                    cumFees += fee_amount;
+                    entries.push(entry);
+                    Vs.push(Vi);
+                    opened++;
+                }
+                
+                let fundingBase = collateralType === 'USD' ? (Pt * totalQ) : totalQ;
+                if (useMaxNotional) {
+                    fundingBase = collateralType === 'USD' ? Math.max(...Vs.reduce((acc, v, i) => { acc.push(acc[acc.length-1] + v); return acc; }, [0])) : totalQ;
+                }
+                cumFunding += dailyFunding * fundingBase;
+            }
+            const final_posValue = minP * totalQ;
+            let final_pnl = 0;
+            if (collateralType === 'USD') {
+                final_pnl = final_posValue - sumV;
+            } else {
+                for (let j = 0; j < maxN; j++) {
+                    final_pnl += Vs[j] * (1 / entries[j] - 1 / minP);
+                }
+            }
+            const final_balance = collateral + final_pnl - cumFunding - cumFees;
+            const final_markValue = collateralType === 'USD' ? final_posValue : sumV;
+            const final_maintenance = collateralType === 'USD' ? getMaintenance(final_markValue) : getMaintenance(final_markValue) / minP;
+            let free_collateral = final_balance - final_maintenance;
+            if (collateralType === 'BTC') {
+                free_collateral *= minP;
+            }
+            
+            let outputHtml = `<p>Total number of positions that can be opened: ${maxN}</p>`;
+            outputHtml += `<p>Number of times doubling can be applied: ${maxN - 1}</p>`;
+            if (usePowerLaw) {
+                outputHtml += `<p>Maximum decline calculated with Power Law: ${(maxDecline * 100).toFixed(2)}%</p>`;
+            }
+            outputHtml += `<p>Margin type: ${collateralType === 'USD' ? 'USDT-margined' : 'Coin-margined'}</p>`;
+            outputHtml += '<table><tr><th>Position</th><th>Opening price ($)</th><th>Percentage difference from previous</th><th>Notional value ($)</th><th>Stop Profit Price to Break Even ($)</th><th>Stop Profit Price for Desired Gain ($)</th></tr>';
+            let cumV = 0;
+            let cumQ = 0;
+            for (let i = 0; i < maxN; i++) {
+                const posNum = i + 1;
+                const Vi = V1 * Math.pow(2, i);
+                cumV += Vi;
+                cumQ += Vi / entries[i];
+                const be = cumV / cumQ;
+                const tp = (cumV + desiredGain) / cumQ;
+                let percDiff = '0%';
+                if (i > 0) {
+                    const diff = ((entries[i] - entries[i-1]) / entries[i-1]) * 100;
+                    percDiff = diff.toFixed(2) + '%';
+                }
+                outputHtml += `<tr><td>${posNum}</td><td>${entries[i].toFixed(2)}</td><td>${percDiff}</td><td>${Vi.toFixed(2)}</td><td>${be.toFixed(2)}</td><td>${tp.toFixed(2)}</td></tr>`;
+            }
+            outputHtml += '</table>';
+            outputHtml += `<p>Free collateral at end (USD equivalent at min price): ${free_collateral.toFixed(2)}</p>`;
+            
+            document.getElementById('output').innerHTML = outputHtml;
+        }
+    </script>
+</body>
+</html>
